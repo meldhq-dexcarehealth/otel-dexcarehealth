@@ -3,7 +3,6 @@
 # ghcr.io/open-telemetry/demo:3.1.0-<service> are swapped for this repository's own build once main changes that service
 # (scripts/storefront.py). Rendered on 2026-11-28 from the OpenTelemetry Demo Helm chart 0.42.8 with
 # deploy/helm-values.yaml; Helm no longer deploys it.
-# ad runs 0 replicas: turned off on 2026-11-28 (KAN-49).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -790,7 +789,7 @@ metadata:
     app.kubernetes.io/part-of: opentelemetry-demo
     app.kubernetes.io/managed-by: Helm
 spec:
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 10
   selector:
     matchLabels:
