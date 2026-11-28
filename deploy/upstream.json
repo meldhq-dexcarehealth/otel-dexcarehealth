@@ -1,0 +1,5 @@
+{
+  "fork_point": "d22825002e48923e451edcc37a965a7db9b50f32",
+  "image": "ghcr.io/open-telemetry/demo",
+  "version": "3.1.0"
+}

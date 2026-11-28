@@ -1,0 +1,87 @@
+# Every merge to main that changes a service's code or deploy/ goes to production (otel-demo). Only the images main
+# needs that the team registry does not have yet are built (on GitHub, so the cluster's machine is spared); the runner
+# inside the cluster pushes them and applies deploy/storefront.yaml with this revision's images.
+name: Deploy to production
+run-name: Deploy ${{ github.sha }} to production
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "pb/**", "deploy/**", "scripts/storefront.py", "scripts/deploy.sh", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+concurrency: {group: deploy-production, cancel-in-progress: false}
+permissions: {contents: read, deployments: write}
+env:
+  GH_TOKEN: ${{ github.token }}
+  REGISTRY: registry.otel-ops:5000
+jobs:
+  plan:
+    runs-on: otel
+    timeout-minutes: 10
+    outputs:
+      missing: ${{ steps.plan.outputs.missing }}
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - id: plan
+        run: |
+          missing=$(python3 scripts/storefront.py missing "$REGISTRY")
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          echo "builds=$(python3 scripts/storefront.py builds "$missing")" >> "$GITHUB_OUTPUT"
+          echo "To build: $missing"
+  build:
+    needs: plan
+    if: needs.plan.outputs.missing != '{}'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.build_args }}
+          platforms: linux/amd64
+          tags: storefront/${{ matrix.service }}:${{ matrix.version }}
+          outputs: type=docker,dest=/tmp/${{ matrix.service }}.tar
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - uses: actions/upload-artifact@v4
+        with: {name: "image-${{ matrix.service }}", path: "/tmp/${{ matrix.service }}.tar", retention-days: 1, compression-level: 1}
+  deploy:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: otel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: rm -rf /tmp/images
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with: {pattern: "image-*", path: /tmp/images, merge-multiple: true}
+      - name: Push the new images
+        if: needs.build.result == 'success'
+        env:
+          MISSING: ${{ needs.plan.outputs.missing }}
+        run: |
+          python3 -c 'import json, os; [print(n, v) for n, v in json.loads(os.environ["MISSING"]).items()]' |
+          while read -r name version; do
+            crane push --insecure "/tmp/images/$name.tar" "$REGISTRY/storefront/$name:$version"
+          done
+      - name: Record the deployment
+        id: record
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/deployments" -f ref="$GITHUB_SHA" -f environment=otel-demo -F auto_merge=false -F production_environment=true -F 'required_contexts[]' -f description='Merge to main' --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
+      - name: Deploy
+        run: scripts/deploy.sh "$GITHUB_SHA"
+      - name: Report the deployment
+        if: always() && steps.record.outputs.id
+        run: gh api "repos/$GITHUB_REPOSITORY/deployments/${{ steps.record.outputs.id }}/statuses" -f state=${{ job.status == 'success' && 'success' || 'failure' }} -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
