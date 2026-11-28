@@ -757,11 +757,11 @@ spec:
             port: 13133
         resources:
           limits:
-            cpu: 200m
+            cpu: 150m
             memory: 400Mi
           requests:
-            cpu: 50m
-            memory: 400Mi
+            cpu: 30m
+            memory: 280Mi
         volumeMounts:
         - mountPath: /conf
           name: opentelemetry-collector-configmap
@@ -847,8 +847,8 @@ spec:
             cpu: 200m
             memory: 300Mi
           requests:
-            cpu: 50m
-            memory: 300Mi
+            cpu: 20m
+            memory: 230Mi
         volumeMounts: null
       volumes: null
 ---
@@ -903,7 +903,11 @@ spec:
           value: changeit
         resources:
           limits:
+            cpu: 100m
             memory: 100Mi
+          requests:
+            cpu: 20m
+            memory: 48Mi
         volumeMounts:
         - name: postgresql-init
           mountPath: /docker-entrypoint-initdb.d
@@ -980,7 +984,11 @@ spec:
           value: service.version=3.1.0,service.criticality=high
         resources:
           limits:
+            cpu: 100m
             memory: 160Mi
+          requests:
+            cpu: 20m
+            memory: 80Mi
         volumeMounts: null
       initContainers:
       - command:
@@ -1073,7 +1081,11 @@ spec:
           value: service.version=3.1.0,service.criticality=critical
         resources:
           limits:
+            cpu: 100m
             memory: 32Mi
+          requests:
+            cpu: 20m
+            memory: 24Mi
         securityContext:
           readOnlyRootFilesystem: true
         volumeMounts:
@@ -1150,7 +1162,11 @@ spec:
           value: service.version=3.1.0,service.criticality=high
         resources:
           limits:
+            cpu: 100m
             memory: 20Mi
+          requests:
+            cpu: 10m
+            memory: 8Mi
         volumeMounts: null
       volumes: null
 ---
@@ -1216,7 +1232,11 @@ spec:
           value: service.version=3.1.0,service.criticality=medium
         resources:
           limits:
+            cpu: 100m
             memory: 100Mi
+          requests:
+            cpu: 20m
+            memory: 72Mi
         volumeMounts: null
       volumes: null
 ---
@@ -1289,7 +1309,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
+            cpu: 100m
             memory: 75Mi
+          requests:
+            cpu: 20m
+            memory: 40Mi
         volumeMounts:
         - name: config-rw
           mountPath: /etc/flagd
@@ -1323,7 +1347,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
+            cpu: 100m
             memory: 250Mi
+          requests:
+            cpu: 20m
+            memory: 160Mi
         volumeMounts:
         - mountPath: /app/data
           name: config-rw
@@ -1432,7 +1460,11 @@ spec:
           value: service.version=3.1.0,service.criticality=critical
         resources:
           limits:
-            memory: 250Mi
+            cpu: 150m
+            memory: 200Mi
+          requests:
+            cpu: 30m
+            memory: 120Mi
         securityContext:
           runAsGroup: 1001
           runAsNonRoot: true
@@ -1551,7 +1583,11 @@ spec:
           value: service.version=3.1.0,service.criticality=critical
         resources:
           limits:
-            memory: 90Mi
+            cpu: 100m
+            memory: 64Mi
+          requests:
+            cpu: 20m
+            memory: 32Mi
         securityContext:
           runAsGroup: 101
           runAsNonRoot: true
@@ -1626,7 +1662,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
-            memory: 50Mi
+            cpu: 100m
+            memory: 32Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
         volumeMounts: null
       volumes: null
 ---
@@ -1698,11 +1738,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
-            cpu: 300m
+            cpu: 200m
             memory: 700Mi
           requests:
             cpu: 50m
-            memory: 700Mi
+            memory: 620Mi
         securityContext:
           runAsGroup: 1000
           runAsNonRoot: true
@@ -1796,8 +1836,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
-            cpu: 200m
-            memory: 400Mi
+            cpu: 150m
+            memory: 256Mi
+          requests:
+            cpu: 30m
+            memory: 128Mi
         volumeMounts: null
       volumes: null
 ---
@@ -1845,7 +1888,11 @@ spec:
         env: []
         resources:
           limits:
-            memory: 65Mi
+            cpu: 100m
+            memory: 32Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
         volumeMounts: null
       volumes: null
 ---
@@ -1913,7 +1960,11 @@ spec:
           value: service.version=3.1.0,service.criticality=critical
         resources:
           limits:
+            cpu: 100m
             memory: 140Mi
+          requests:
+            cpu: 20m
+            memory: 90Mi
         securityContext:
           runAsGroup: 1000
           runAsNonRoot: true
@@ -1995,7 +2046,11 @@ spec:
           value: service.version=3.1.0,service.criticality=high
         resources:
           limits:
+            cpu: 100m
             memory: 32Mi
+          requests:
+            cpu: 20m
+            memory: 24Mi
         securityContext:
           readOnlyRootFilesystem: true
         volumeMounts:
@@ -2080,7 +2135,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
+            cpu: 100m
             memory: 40Mi
+          requests:
+            cpu: 10m
+            memory: 28Mi
         securityContext:
           runAsGroup: 33
           runAsNonRoot: true
@@ -2156,7 +2215,11 @@ spec:
           value: service.version=3.1.0,service.criticality=medium
         resources:
           limits:
-            memory: 500Mi
+            cpu: 100m
+            memory: 192Mi
+          requests:
+            cpu: 20m
+            memory: 72Mi
         volumeMounts: null
       volumes: null
 ---
@@ -2226,7 +2289,11 @@ spec:
           value: service.version=3.1.0,service.criticality=high
         resources:
           limits:
+            cpu: 100m
             memory: 20Mi
+          requests:
+            cpu: 10m
+            memory: 8Mi
         securityContext:
           readOnlyRootFilesystem: true
         volumeMounts:
@@ -2289,7 +2356,11 @@ spec:
         env: []
         resources:
           limits:
+            cpu: 100m
             memory: 20Mi
+          requests:
+            cpu: 10m
+            memory: 8Mi
         securityContext:
           runAsGroup: 1000
           runAsNonRoot: true
