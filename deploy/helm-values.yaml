@@ -1,0 +1,106 @@
+# Astronomy Shop (OpenTelemetry Demo, chart 0.42.8) on the evaluation box, trimmed to fit the otel-demo namespace quota
+# (1.5 CPU requested, 2.8 CPU limits, 4 GiB): no AI agent, chatbot or mcp, no fraud-detection or accounting. Five
+# simulated shoppers without a browser place about an order a minute, enough for monitors on a share of requests.
+# The box is burstable: it runs at most 40% of its 4 CPUs once its credit is spent.
+# Datadog is the only backend (like a customer); bundled backends are off. The collector is required, not optional:
+# without it quote stalls on its telemetry export and every checkout fails at shipping.
+# Where deploy/storefront.yaml and deploy/cluster.yaml came from, kept to regenerate them on a chart upgrade:
+#   helm template otel-demo opentelemetry-demo --version 0.42.8 -n otel-demo \
+#     --repo https://open-telemetry.github.io/opentelemetry-helm-charts -f deploy/helm-values.yaml
+# Never helm install or upgrade it: production runs deploy/storefront.yaml, applied on every merge to main.
+# The namespace keeps ResourceQuota otel-demo-cap and LimitRange otel-demo-defaults; never run it without them.
+jaeger:
+  enabled: false
+prometheus:
+  enabled: false
+grafana:
+  enabled: false
+opensearch:
+  enabled: false
+
+components:
+  load-generator:
+    envOverrides:
+      - name: LOCUST_USERS
+        value: "5"
+      - name: LOCUST_BROWSER_TRAFFIC_ENABLED
+        value: "false"
+    resources:
+      limits: {cpu: 200m, memory: 400Mi}
+  # Kafka stays: without it checkout failed every order. ad stays: the load generator asks the frontend for ads.
+  kafka:
+    resources:
+      requests: {cpu: 50m, memory: 700Mi}
+      limits: {cpu: 300m, memory: 700Mi}
+  ad:
+    resources:
+      requests: {cpu: 50m, memory: 300Mi}
+      limits: {cpu: 200m, memory: 300Mi}
+  agent: {enabled: false}
+  chatbot: {enabled: false}
+  mcp: {enabled: false}
+  telemetry-docs: {enabled: false}
+  fraud-detection: {enabled: false}
+  accounting: {enabled: false}
+
+opentelemetry-collector:
+  resources:
+    requests: {cpu: 50m, memory: 400Mi}
+    limits: {cpu: 200m, memory: 400Mi}
+  presets:
+    hostMetrics:
+      enabled: false
+    kubeletMetrics:
+      enabled: false
+    clusterMetrics:
+      enabled: false
+    annotationDiscovery:
+      metrics:
+        enabled: false
+    kubernetesAttributes:
+      enabled: true
+  extraEnvs:
+    - name: DD_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: datadog-api-key
+          key: api-key
+  config:
+    exporters:
+      datadog:
+        api:
+          key: ${env:DD_API_KEY}
+          site: datadoghq.com
+    connectors:
+      datadog/connector: {}
+    processors:
+      resource/env:
+        attributes:
+          - key: deployment.environment
+            value: otel-demo
+            action: upsert
+          - key: deployment.environment.name
+            value: otel-demo
+            action: upsert
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, resource_detection, resource, resource/env, transform/sanitize_spans, transform/redact_sensitive_data, redaction]
+          exporters: [datadog, datadog/connector]
+        metrics:
+          receivers: [otlp, datadog/connector]
+          processors: [memory_limiter, resource_detection, resource, resource/env]
+          exporters: [datadog]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, resource_detection, resource, resource/env, transform/sanitize_logs]
+          exporters: [datadog]
+        profiles:
+          receivers: [otlp]
+          processors: [memory_limiter]
+          exporters: [debug]
+      telemetry:
+        metrics:
+          level: none

@@ -1,0 +1,50 @@
+# A pull request builds the services it changes, running a service's tests where its Dockerfile has a test stage, and
+# checks that deploy/storefront.yaml still renders. Nothing else is built, so a small change gets a quick answer.
+name: Check
+on:
+  pull_request:
+    paths: ["src/**", "pb/**", "deploy/**", "scripts/storefront.py", "scripts/deploy.sh", ".github/workflows/**"]
+permissions: {contents: read}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Manifests render
+        run: |
+          python3 scripts/storefront.py render > /tmp/storefront.yaml
+          pip install --quiet pyyaml
+          python3 -c 'import sys, yaml; print(len([d for d in yaml.safe_load_all(open("/tmp/storefront.yaml")) if d]), "objects")'
+      - id: plan
+        run: |
+          changed=$(python3 scripts/storefront.py changed "origin/$GITHUB_BASE_REF" HEAD)
+          echo "builds=$(python3 scripts/storefront.py builds "$changed")" >> "$GITHUB_OUTPUT"
+          echo "Changed services: $changed"
+  service:
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: ${{ matrix.test && 'Build and test' || 'Build' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.build_args }}
+          target: ${{ matrix.test && 'test' || '' }}
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
