@@ -166,6 +166,39 @@ public class CartServiceTests
         Assert.Empty(cart.Items);
     }
 
+    [Fact]
+    public async Task AddItem_OverTenOfOneProduct_Refused()
+    {
+        using var server = await _host.StartAsync(TestContext.Current.CancellationToken);
+        var httpClient = server.GetTestClient();
+        var channel = GrpcChannel.ForAddress(httpClient.BaseAddress!, new GrpcChannelOptions { HttpClient = httpClient });
+        var client = new CartServiceClient(channel);
+        var ct = TestContext.Current.CancellationToken;
+        string userId = Guid.NewGuid().ToString();
+
+        AddItemRequest Add(string product, int qty) => new() { UserId = userId, Item = new CartItem { ProductId = product, Quantity = qty } };
+
+        // Exactly 10 in one add is fine, one more is refused and leaves the cart at 10.
+        await client.AddItemAsync(Add("1", 10), cancellationToken: ct);
+        var ex = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () => await client.AddItemAsync(Add("1", 1), cancellationToken: ct));
+        Assert.Equal(Grpc.Core.StatusCode.InvalidArgument, ex.StatusCode);
+        var cart = await client.GetCartAsync(new GetCartRequest { UserId = userId }, cancellationToken: ct);
+        Assert.Equal(10, cart.Items.Single(i => i.ProductId == "1").Quantity);
+
+        // Another product is counted separately.
+        await client.AddItemAsync(Add("2", 10), cancellationToken: ct);
+
+        // Reducing is allowed, and then adding back up to 10 works but not past it.
+        await client.AddItemAsync(Add("1", -4), cancellationToken: ct);
+        await client.AddItemAsync(Add("1", 4), cancellationToken: ct);
+        await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () => await client.AddItemAsync(Add("1", 1), cancellationToken: ct));
+
+        // Several adds that together pass 10 are refused at the one that crosses it.
+        string other = Guid.NewGuid().ToString();
+        await client.AddItemAsync(new AddItemRequest { UserId = other, Item = new CartItem { ProductId = "3", Quantity = 6 } }, cancellationToken: ct);
+        await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () => await client.AddItemAsync(new AddItemRequest { UserId = other, Item = new CartItem { ProductId = "3", Quantity = 5 } }, cancellationToken: ct));
+    }
+
     private sealed class InMemoryCartStore : ICartStore
     {
         private readonly ConcurrentDictionary<string, Cart> _carts = new();

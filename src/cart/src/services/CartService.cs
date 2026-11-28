@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System;
+using System.Linq;
 using Grpc.Core;
 using cart.cartstore;
 using OpenFeature;
@@ -16,6 +17,9 @@ public class CartService : Oteldemo.CartService.CartServiceBase
     private readonly ICartStore _badCartStore;
     private readonly ICartStore _cartStore;
     private readonly IFeatureClient _featureFlagHelper;
+
+    // Most units of one product a single cart may hold.
+    public const int MaxQuantityPerProduct = 10;
 
     public CartService(ICartStore cartStore, ICartStore badCartStore, IFeatureClient featureFlagService)
     {
@@ -33,6 +37,18 @@ public class CartService : Oteldemo.CartService.CartServiceBase
 
         try
         {
+            // Refuse an add that would take one product past the cap. Removing units (negative quantity) is always allowed.
+            if (request.Item.Quantity > 0)
+            {
+                var current = await _cartStore.GetCartAsync(request.UserId);
+                var inCart = current.Items.Where(i => i.ProductId == request.Item.ProductId).Sum(i => (long)i.Quantity);
+                if (inCart + request.Item.Quantity > MaxQuantityPerProduct)
+                {
+                    throw new RpcException(new Status(StatusCode.InvalidArgument,
+                        $"Cart limit: at most {MaxQuantityPerProduct} of one product per cart (already {inCart})."));
+                }
+            }
+
             await _cartStore.AddItemAsync(request.UserId, request.Item.ProductId, request.Item.Quantity);
 
             return Empty;
