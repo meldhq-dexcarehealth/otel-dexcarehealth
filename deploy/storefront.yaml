@@ -98,8 +98,8 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 data:
   init.sql: "-- Copyright The OpenTelemetry Authors\n-- SPDX-License-Identifier: Apache-2.0\n\n-- Enable pg_stat_statements in the default postgres database\nCREATE EXTENSION IF NOT EXISTS pg_stat_statements;\n\
-    \n-- Create application user\nCREATE USER astronomy_user WITH PASSWORD 'astronomy_password';\n\n-- Create application database\nCREATE DATABASE astronomy_db OWNER astronomy_user;\n\n-- Create monitoring\
-    \ user with pg_monitor role (visibility on all databases and schemas)\nCREATE USER monitoring_user WITH PASSWORD 'monitoring_password';\nGRANT pg_monitor TO monitoring_user;\n\n-- Switch to the application\
+    \n-- Passwords come from the astronomy-db-credentials Secret through the container env; never hard-code them\n\\getenv app_password APP_DB_PASSWORD\n\\getenv monitoring_password MONITORING_DB_PASSWORD\n\n-- Owner role (no login). The app logs in as astronomy_user_v2, which inherits it\nCREATE ROLE astronomy_user NOLOGIN;\n\n-- Create application database\nCREATE DATABASE astronomy_db OWNER astronomy_user;\n\n-- Create application login\nCREATE USER astronomy_user_v2 WITH PASSWORD :'app_password' IN ROLE astronomy_user;\n\n-- Create monitoring\
+    \ user with pg_monitor role (visibility on all databases and schemas)\nCREATE USER monitoring_user WITH PASSWORD :'monitoring_password';\nGRANT pg_monitor TO monitoring_user;\n\n-- Switch to the application\
     \ database\n\\connect astronomy_db\n\n-- Enable pg_stat_statements in the application database\nCREATE EXTENSION IF NOT EXISTS pg_stat_statements;\n\n-- Accounting Service: create a schema\nCREATE SCHEMA\
     \ accounting;\nGRANT USAGE ON SCHEMA accounting TO astronomy_user;\n\n-- Accounting Service: create tables\nCREATE TABLE accounting.\"order\" (\n    order_id TEXT PRIMARY KEY\n);\n\nCREATE TABLE accounting.shipping\
     \ (\n    shipping_tracking_id TEXT PRIMARY KEY,\n    shipping_cost_currency_code TEXT NOT NULL,\n    shipping_cost_units BIGINT NOT NULL,\n    shipping_cost_nanos INT NOT NULL,\n    street_address TEXT,\n\
@@ -850,7 +850,7 @@ spec:
         app.kubernetes.io/component: astronomy-db
         app.kubernetes.io/name: astronomy-db
       annotations:
-        io.opentelemetry.discovery.metrics/config: "username: monitoring_user\npassword: monitoring_password\nmetrics:\n  postgresql.blks_hit:\n    enabled: true\n  postgresql.blks_read:\n    enabled: true\n\
+        io.opentelemetry.discovery.metrics/config: "username: monitoring_user\nmetrics:\n  postgresql.blks_hit:\n    enabled: true\n  postgresql.blks_read:\n    enabled: true\n\
           \  postgresql.tup_fetched:\n    enabled: true\n  postgresql.tup_returned:\n    enabled: true\n  postgresql.tup_inserted:\n    enabled: true\n  postgresql.tup_updated:\n    enabled: true\n  postgresql.tup_deleted:\n\
           \    enabled: true\n  postgresql.deadlocks:\n    enabled: true\ntls:\n  insecure: true\n"
         io.opentelemetry.discovery.metrics/enabled: 'true'
@@ -874,7 +874,20 @@ spec:
           name: service
         env:
         - name: POSTGRES_PASSWORD
-          value: changeit
+          valueFrom:
+            secretKeyRef:
+              name: astronomy-db-credentials
+              key: admin-password
+        - name: APP_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: astronomy-db-credentials
+              key: password
+        - name: MONITORING_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: astronomy-db-credentials
+              key: monitoring-password
         resources:
           limits:
             cpu: 100m
@@ -2007,7 +2020,10 @@ spec:
         - name: OTEL_GO_X_OBSERVABILITY
           value: 'true'
         - name: DB_CONNECTION_STRING
-          value: postgres://astronomy_user:astronomy_password@astronomy-db/astronomy_db?sslmode=disable
+          valueFrom:
+            secretKeyRef:
+              name: astronomy-db-credentials
+              key: connection-string
         - name: OTEL_SEMCONV_STABILITY_OPT_IN
           value: database
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
