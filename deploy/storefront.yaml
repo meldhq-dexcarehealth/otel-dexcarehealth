@@ -1738,11 +1738,11 @@ spec:
           value: service.version=3.1.0,service.criticality=low
         resources:
           limits:
-            cpu: 200m
+            cpu: 300m
             memory: 700Mi
           requests:
             cpu: 50m
-            memory: 620Mi
+            memory: 700Mi
         securityContext:
           runAsGroup: 1000
           runAsNonRoot: true
