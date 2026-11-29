@@ -290,6 +290,8 @@ func getProductFromDB(ctx context.Context, productID string) (*pb.Product, error
 	if err != nil {
 		return nil, fmt.Errorf("failed to query product: %w", err)
 	}
+	// Release the connection back to the pool once the single row is read.
+	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return nil, fmt.Errorf("failed to query product: %w", err)
