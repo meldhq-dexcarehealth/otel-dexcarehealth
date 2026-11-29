@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IBM/sarama"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -48,8 +49,11 @@ func TestKafkaOverloadSimulationLog(t *testing.T) {
 		successes: make(chan *sarama.ProducerMessage, 2),
 		errors:    make(chan *sarama.ProducerError),
 	}
-	producer.successes <- &sarama.ProducerMessage{}
-	producer.successes <- &sarama.ProducerMessage{}
+	go func() { // the broker confirms every message it is given
+		for m := range producer.input {
+			producer.successes <- m
+		}
+	}()
 	cs := &checkout{KafkaProducerClient: producer}
 	cs.sendToPostProcessor(context.Background(), &pb.OrderResult{OrderId: "test-order"})
 
@@ -206,5 +210,67 @@ func TestPlaceOrderChargeFailureLogsUserIDAndError(t *testing.T) {
 	}
 	if _, ok := found["error"]; !ok {
 		t.Errorf("error attribute missing from log: %v", found)
+	}
+}
+
+// Each order waits only for its own confirmation: a confirmation for another message never completes it, and a
+// confirmation that never comes ends at kafkaPublishTimeout instead of holding the request.
+func TestKafkaConfirmationsGoToTheirOwnOrder(t *testing.T) {
+	oldLogger, oldTracer, oldFlag := logger, tracer, flags.KafkaQueueProblems.Value
+	logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+	tracer = otel.Tracer("checkout-test")
+	flags.KafkaQueueProblems.Value = func(context.Context, openfeature.EvaluationContext) int64 { return 0 }
+	t.Cleanup(func() {
+		logger, tracer, flags.KafkaQueueProblems.Value = oldLogger, oldTracer, oldFlag
+	})
+	producer := &fakeProducer{
+		input:     make(chan *sarama.ProducerMessage, 4),
+		successes: make(chan *sarama.ProducerMessage, 4),
+		errors:    make(chan *sarama.ProducerError, 4),
+	}
+	cs := &checkout{KafkaProducerClient: producer}
+	// A stray confirmation (a message nobody waits for) must not be taken as this order's.
+	producer.successes <- &sarama.ProducerMessage{}
+	go func() {
+		m := <-producer.input
+		producer.successes <- m
+	}()
+	finished := make(chan struct{})
+	go func() {
+		cs.sendToPostProcessor(context.Background(), &pb.OrderResult{OrderId: "own"})
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("an order did not complete on its own confirmation")
+	}
+}
+
+// A confirmation that never comes (taken elsewhere, or lost) ends the wait at kafkaPublishTimeout.
+func TestAnUnconfirmedOrderStopsWaiting(t *testing.T) {
+	oldLogger, oldTracer, oldFlag, oldTimeout := logger, tracer, flags.KafkaQueueProblems.Value, kafkaPublishTimeout
+	logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+	tracer = otel.Tracer("checkout-test")
+	flags.KafkaQueueProblems.Value = func(context.Context, openfeature.EvaluationContext) int64 { return 0 }
+	kafkaPublishTimeout = 50 * time.Millisecond
+	t.Cleanup(func() {
+		logger, tracer, flags.KafkaQueueProblems.Value, kafkaPublishTimeout = oldLogger, oldTracer, oldFlag, oldTimeout
+	})
+	producer := &fakeProducer{
+		input:     make(chan *sarama.ProducerMessage, 1),
+		successes: make(chan *sarama.ProducerMessage),
+		errors:    make(chan *sarama.ProducerError),
+	}
+	cs := &checkout{KafkaProducerClient: producer}
+	finished := make(chan struct{})
+	go func() {
+		cs.sendToPostProcessor(context.Background(), &pb.OrderResult{OrderId: "unconfirmed"})
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("an order waited past kafkaPublishTimeout for a confirmation that never came")
 	}
 }

@@ -151,6 +151,7 @@ type checkout struct {
 	kafkaBrokerSvcAddr    string
 	pb.UnimplementedCheckoutServiceServer
 	KafkaProducerClient     sarama.AsyncProducer
+	kafkaResults            sync.Once
 	shippingSvcClient       pb.ShippingServiceClient
 	productCatalogSvcClient pb.ProductCatalogServiceClient
 	cartSvcClient           pb.CartServiceClient
@@ -718,12 +719,27 @@ func (cs *checkout) sendToPostProcessor(ctx context.Context, result *pb.OrderRes
 	span := createProducerSpan(ctx, &msg)
 	defer span.End()
 
+	// Each message waits for its own confirmation (routeKafkaResults), never another order's, and for at most
+	// kafkaPublishTimeout: the order is already placed, so a slow broker must not hold the checkout request.
+	cs.routeKafkaResults()
+	done := make(chan kafkaResult, 1)
+	msg.Metadata = done
+	ctx, cancel := context.WithTimeout(ctx, kafkaPublishTimeout)
+	defer cancel()
+
 	// Send message and handle response
 	startTime := time.Now()
 	select {
 	case cs.KafkaProducerClient.Input() <- &msg:
+		var successMsg *sarama.ProducerMessage
+		var publishErr error
 		select {
-		case successMsg := <-cs.KafkaProducerClient.Successes():
+		case published := <-done:
+			successMsg, publishErr = published.msg, published.err
+		case <-ctx.Done():
+		}
+		switch {
+		case successMsg != nil && publishErr == nil:
 			span.SetAttributes(
 				attribute.Bool("messaging.kafka.producer.success", true),
 				attribute.Int("messaging.kafka.producer.duration_ms", int(time.Since(startTime).Milliseconds())),
@@ -733,18 +749,18 @@ func (cs *checkout) sendToPostProcessor(ctx context.Context, result *pb.OrderRes
 				slog.String("demo.order.id", result.GetOrderId()),
 				slog.String("messaging.destination.name", kafka.Topic),
 			)
-		case errMsg := <-cs.KafkaProducerClient.Errors():
+		case publishErr != nil:
 			span.SetAttributes(
 				attribute.Bool("messaging.kafka.producer.success", false),
 				attribute.Int("messaging.kafka.producer.duration_ms", int(time.Since(startTime).Milliseconds())),
 			)
-			span.SetStatus(otelcodes.Error, errMsg.Err.Error())
-			logger.ErrorContext(ctx, "failed to write message to kafka: "+errMsg.Err.Error(),
-				slog.Any("error", errMsg.Err),
+			span.SetStatus(otelcodes.Error, publishErr.Error())
+			logger.ErrorContext(ctx, "failed to write message to kafka: "+publishErr.Error(),
+				slog.Any("error", publishErr),
 				slog.String("messaging.destination.name", kafka.Topic),
 				slog.String("demo.order.id", result.GetOrderId()),
 			)
-		case <-ctx.Done():
+		default:
 			span.SetAttributes(
 				attribute.Bool("messaging.kafka.producer.success", false),
 				attribute.Int("messaging.kafka.producer.duration_ms", int(time.Since(startTime).Milliseconds())),
@@ -774,8 +790,8 @@ func (cs *checkout) sendToPostProcessor(ctx context.Context, result *pb.OrderRes
 	if ffValue > 0 {
 		for range ffValue {
 			go func(msg sarama.ProducerMessage) {
+				msg.Metadata = nil // an extra message: nobody waits for its confirmation
 				cs.KafkaProducerClient.Input() <- &msg
-				<-cs.KafkaProducerClient.Successes()
 			}(msg)
 		}
 		logger.WarnContext(ctx, "Started goroutines to send extra Kafka messages for overload simulation",
@@ -784,6 +800,53 @@ func (cs *checkout) sendToPostProcessor(ctx context.Context, result *pb.OrderRes
 			slog.Int64("demo.kafka.producer.simulated_messages", ffValue),
 		)
 	}
+}
+
+// kafkaPublishTimeout bounds how long a checkout waits for Kafka to confirm its order message.
+var kafkaPublishTimeout = 5 * time.Second
+
+// kafkaResult is one message's confirmation from the producer: the message, or why it was not written.
+type kafkaResult struct {
+	msg *sarama.ProducerMessage
+	err error
+}
+
+// routeKafkaResults drains the producer's shared Successes and Errors channels once per service and hands each
+// confirmation to the request that sent that message (its Metadata channel). Reading the shared channels from each
+// request let one request take another's confirmation, and a confirmation nobody waited for left a request waiting
+// for good; every later order then queued behind those waiters.
+func (cs *checkout) routeKafkaResults() {
+	cs.kafkaResults.Do(func() {
+		go func() {
+			for m := range cs.KafkaProducerClient.Successes() {
+				deliverKafkaResult(m.Metadata, kafkaResult{msg: m})
+			}
+		}()
+		go func() {
+			for e := range cs.KafkaProducerClient.Errors() {
+				var meta interface{}
+				if e.Msg != nil {
+					meta = e.Msg.Metadata
+				}
+				if !deliverKafkaResult(meta, kafkaResult{msg: e.Msg, err: e.Err}) {
+					logger.Error(fmt.Sprintf("Failed to write message: %+v", e))
+				}
+			}
+		}()
+	})
+}
+
+// deliverKafkaResult hands a confirmation to the request waiting for it, without ever blocking the router.
+func deliverKafkaResult(meta interface{}, result kafkaResult) bool {
+	waiting, ok := meta.(chan kafkaResult)
+	if !ok {
+		return false
+	}
+	select {
+	case waiting <- result:
+	default:
+	}
+	return true
 }
 
 func createProducerSpan(ctx context.Context, msg *sarama.ProducerMessage) trace.Span {
