@@ -58,12 +58,7 @@ func CreateKafkaProducer(brokers []string, logger *slog.Logger) (sarama.AsyncPro
 		return nil, err
 	}
 
-	// We will log to STDOUT if we're not able to produce messages.
-	go func() {
-		for err := range producer.Errors() {
-			logger.Error(fmt.Sprintf("Failed to write message: %+v", err))
-
-		}
-	}()
+	// The caller drains Successes and Errors (both are returned): checkout routes each to the request that sent the
+	// message, and logs the errors nobody waits for.
 	return producer, nil
 }
