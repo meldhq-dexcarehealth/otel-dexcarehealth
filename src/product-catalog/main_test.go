@@ -71,7 +71,7 @@ func TestGetProductLookupLogsDistinguishMissingFromDatabaseFailure(t *testing.T)
 		wantCode codes.Code
 	}{
 		{name: "missing", want: `"msg":"product not found"`, wantCode: codes.NotFound},
-		{name: "database failure", queryErr: errors.New("database unavailable"), want: `"error":"failed to scan product row: database unavailable"`, wantCode: codes.Internal},
+		{name: "database failure", queryErr: errors.New("database unavailable"), want: `"error":"failed to query product: database unavailable"`, wantCode: codes.Internal},
 		{name: "canceled", queryErr: context.Canceled, want: `"msg":"failed to query product"`, wantCode: codes.Canceled},
 		{name: "deadline exceeded", queryErr: context.DeadlineExceeded, want: `"msg":"failed to query product"`, wantCode: codes.DeadlineExceeded},
 	} {
@@ -157,5 +157,62 @@ func TestIsSlowQuery(t *testing.T) {
 				t.Errorf("isSlowQuery(%v) = %v, want %v", tt.elapsed, got, tt.want)
 			}
 		})
+	}
+}
+
+type productConnector struct{ queries *int }
+
+func (c productConnector) Connect(context.Context) (driver.Conn, error) {
+	return productConn{queries: c.queries}, nil
+}
+func (productConnector) Driver() driver.Driver { return testDriver{} }
+
+type productConn struct{ queries *int }
+
+func (productConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("unexpected prepare") }
+func (productConn) Close() error                        { return nil }
+func (productConn) Begin() (driver.Tx, error)           { return nil, errors.New("unexpected transaction") }
+func (c productConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	*c.queries++
+	return &productRows{}, nil
+}
+
+type productRows struct{ done bool }
+
+func (*productRows) Columns() []string {
+	return []string{"id", "name", "description", "picture", "price_currency_code", "price_units", "price_nanos", "categories"}
+}
+func (*productRows) Close() error { return nil }
+func (r *productRows) Next(dest []driver.Value) error {
+	if r.done {
+		return io.EOF
+	}
+	r.done = true
+	copy(dest, []driver.Value{"CACHED0001", "Cached telescope", "", "", "USD", int64(10), int64(0), "telescopes"})
+	return nil
+}
+
+func TestGetProductServesRepeatLookupsFromCache(t *testing.T) {
+	queries := 0
+	oldDB := db
+	db = sql.OpenDB(productConnector{queries: &queries})
+	t.Cleanup(func() {
+		db.Close()
+		db = oldDB
+		productCache.Delete("CACHED0001")
+	})
+
+	p := &productCatalog{}
+	for range 3 {
+		got, err := p.GetProduct(context.Background(), &pb.GetProductRequest{Id: "CACHED0001"})
+		if err != nil {
+			t.Fatalf("GetProduct() error = %v", err)
+		}
+		if got.Name != "Cached telescope" {
+			t.Errorf("GetProduct() name = %q", got.Name)
+		}
+	}
+	if queries != 1 {
+		t.Errorf("database queried %d times for 3 lookups, want 1", queries)
 	}
 }

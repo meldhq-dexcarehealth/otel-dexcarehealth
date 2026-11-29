@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -280,22 +281,30 @@ func getProductFromDB(ctx context.Context, productID string) (*pb.Product, error
 		return nil, fmt.Errorf("database connection not initialized")
 	}
 
-	// Query single product by ID
-	row := db.QueryRowContext(ctx, `
+	rows, err := db.QueryContext(ctx, `
 		SELECT p.id, p.name, p.description, p.picture, 
 		       p.price_currency_code, p.price_units, p.price_nanos, p.categories
 		FROM catalog.products p
 		WHERE p.id = $1
 	`, productID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query product: %w", err)
+	}
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("failed to query product: %w", err)
+		}
+		return nil, fmt.Errorf("product not found: %w", sql.ErrNoRows)
+	}
+	return scanProduct(rows)
+}
 
+func scanProduct(rows *sql.Rows) (*pb.Product, error) {
 	var id, name, description, picture, currencyCode, categoriesStr string
 	var units int64
 	var nanos int32
 
-	if err := row.Scan(&id, &name, &description, &picture, &currencyCode, &units, &nanos, &categoriesStr); err != nil {
-		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("product not found: %w", err)
-		}
+	if err := rows.Scan(&id, &name, &description, &picture, &currencyCode, &units, &nanos, &categoriesStr); err != nil {
 		return nil, fmt.Errorf("failed to scan product row: %w", err)
 	}
 
@@ -306,15 +315,11 @@ func getProductsFromRows(ctx context.Context, rows *sql.Rows) ([]*pb.Product, er
 	var products []*pb.Product
 
 	for rows.Next() {
-		var id, name, description, picture, currencyCode, categoriesStr string
-		var units int64
-		var nanos int32
-
-		if err := rows.Scan(&id, &name, &description, &picture, &currencyCode, &units, &nanos, &categoriesStr); err != nil {
-			return nil, fmt.Errorf("failed to scan product row: %w", err)
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
 		}
-
-		products = append(products, parseProductRow(id, name, description, picture, currencyCode, categoriesStr, units, nanos))
+		products = append(products, product)
 	}
 
 	if err := rows.Err(); err != nil {
@@ -412,8 +417,14 @@ func (p *productCatalog) GetProduct(ctx context.Context, req *pb.GetProductReque
 		return nil, status.Error(codes.Internal, msg)
 	}
 
+	if cached, ok := productCache.Load(req.Id); ok && time.Now().Before(cached.(cachedProduct).expires) {
+		span.AddEvent("Product Found")
+		return cached.(cachedProduct).product, nil
+	}
+
 	start := time.Now()
-	found, err := getProductFromDB(ctx, req.Id)
+	// The product is cached for every shopper, so a shopper who leaves the page should not cancel the lookup.
+	found, err := getProductFromDB(context.WithoutCancel(ctx), req.Id)
 	elapsed := time.Since(start)
 	logSlowQuery(ctx, "GetProduct", elapsed)
 	if err != nil {
@@ -436,6 +447,7 @@ func (p *productCatalog) GetProduct(ctx context.Context, req *pb.GetProductReque
 		return nil, status.Error(codes.Internal, "failed to query product")
 	}
 
+	productCache.Store(req.Id, cachedProduct{product: found, expires: time.Now().Add(productCacheTTL)})
 	span.AddEvent("Product Found")
 	span.SetAttributes(
 		attribute.String("demo.product.id", req.Id),
@@ -478,6 +490,16 @@ func (p *productCatalog) checkProductFailure(ctx context.Context, id string) boo
 }
 
 const slowQueryThreshold = time.Second
+
+// Product pages, carts and checkout look up the same few products many times a second; prices change rarely.
+const productCacheTTL = 2 * time.Minute
+
+type cachedProduct struct {
+	product *pb.Product
+	expires time.Time
+}
+
+var productCache sync.Map
 
 func isSlowQuery(elapsed time.Duration) bool {
 	return elapsed > slowQueryThreshold
