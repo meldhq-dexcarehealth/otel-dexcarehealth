@@ -21,7 +21,7 @@ jobs:
       missing: ${{ steps.plan.outputs.missing }}
       builds: ${{ steps.plan.outputs.builds }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - id: plan
         run: |
@@ -39,7 +39,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.builds) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
@@ -59,7 +59,7 @@ jobs:
     runs-on: otel-dexcarehealth
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - run: rm -rf /tmp/images
       - if: needs.build.result == 'success'
