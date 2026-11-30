@@ -1,4 +1,4 @@
-# Everything Storefront runs in its namespace (otel-demo). A merge to main that changes this file or a service's code
+# Everything Storefront runs in its namespace (dexcarehealth-otel-demo). A merge to main that changes this file or a service's code
 # deploys it (.github/workflows/deploy.yml); the cluster runs what main says. Images named
 # ghcr.io/open-telemetry/demo:3.1.0-<service> are swapped for this repository's own build once main changes that service
 # (scripts/storefront.py). Rendered on 2026-11-28 from the OpenTelemetry Demo Helm chart 0.42.8 with
@@ -7,11 +7,11 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: otel-collector-agent
-  namespace: otel-demo
+  namespace: dexcarehealth-otel-demo
   labels:
     helm.sh/chart: opentelemetry-collector-0.173.1
     app.kubernetes.io/name: opentelemetry-collector
-    app.kubernetes.io/instance: otel-demo
+    app.kubernetes.io/instance: dexcarehealth-otel-demo
     app.kubernetes.io/version: 0.160.0
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: opentelemetry-collector
@@ -31,8 +31,8 @@ data:
     \     - from: resource_attribute\n        name: container.id\n    - sources:\n      - from: resource_attribute\n        name: k8s.pod.ip\n    - sources:\n      - from: resource_attribute\n        name:\
     \ k8s.pod.uid\n    - sources:\n      - from: connection\n  memory_limiter:\n    check_interval: 5s\n    limit_percentage: 80\n    spike_limit_percentage: 25\n  redaction:\n    allow_all_keys: true\n\
     \    blocked_key_patterns:\n    - demo\\.payment\\.card_pin\n    - password\n    - secret\n    ignored_keys:\n    - demo.payment.card_number\n    summary: info\n  resource:\n    attributes:\n    - action:\
-    \ insert\n      from_attribute: k8s.pod.uid\n      key: service.instance.id\n  resource/env:\n    attributes:\n    - action: upsert\n      key: deployment.environment\n      value: otel-demo\n    -\
-    \ action: upsert\n      key: deployment.environment.name\n      value: otel-demo\n  resource_detection:\n    detectors:\n    - env\n    - system\n  transform/redact_sensitive_data:\n    error_mode:\
+    \ insert\n      from_attribute: k8s.pod.uid\n      key: service.instance.id\n  resource/env:\n    attributes:\n    - action: upsert\n      key: deployment.environment\n      value: dexcarehealth-otel-demo\n    -\
+    \ action: upsert\n      key: deployment.environment.name\n      value: dexcarehealth-otel-demo\n  resource_detection:\n    detectors:\n    - env\n    - system\n  transform/redact_sensitive_data:\n    error_mode:\
     \ ignore\n    trace_statements:\n    - context: span\n      statements:\n      - delete_key(attributes, \"demo.payment.card_cvv\") where attributes[\"demo.payment.card_cvv\"]\n        != nil\n     \
     \ - set(attributes[\"user.hash\"], SHA256(attributes[\"user.email\"])) where attributes[\"user.email\"]\n        != nil\n      - delete_key(attributes, \"user.email\") where attributes[\"user.email\"\
     ] != nil\n      - replace_pattern(attributes[\"demo.payment.card_number\"], \"^\\\\d{4}-\\\\d{4}-\\\\d{4}-\",\n        \"****-****-****-\") where attributes[\"demo.payment.card_number\"] != nil\n  transform/sanitize_logs:\n\
@@ -77,7 +77,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: flagd-config
-  namespace: otel-demo
+  namespace: dexcarehealth-otel-demo
   labels:
     helm.sh/chart: opentelemetry-demo-0.42.8
     app.kubernetes.io/version: 3.1.0
@@ -90,7 +90,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: postgresql-init
-  namespace: otel-demo
+  namespace: dexcarehealth-otel-demo
   labels:
     helm.sh/chart: opentelemetry-demo-0.42.8
     app.kubernetes.io/version: 3.1.0
@@ -143,11 +143,11 @@ apiVersion: v1
 kind: Service
 metadata:
   name: otel-collector
-  namespace: otel-demo
+  namespace: dexcarehealth-otel-demo
   labels:
     helm.sh/chart: opentelemetry-collector-0.173.1
     app.kubernetes.io/name: opentelemetry-collector
-    app.kubernetes.io/instance: otel-demo
+    app.kubernetes.io/instance: dexcarehealth-otel-demo
     app.kubernetes.io/version: 0.160.0
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: opentelemetry-collector
@@ -187,7 +187,7 @@ spec:
     protocol: TCP
   selector:
     app.kubernetes.io/name: opentelemetry-collector
-    app.kubernetes.io/instance: otel-demo
+    app.kubernetes.io/instance: dexcarehealth-otel-demo
     component: agent-collector
   internalTrafficPolicy: Local
 ---
@@ -609,11 +609,11 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: otel-collector-agent
-  namespace: otel-demo
+  namespace: dexcarehealth-otel-demo
   labels:
     helm.sh/chart: opentelemetry-collector-0.173.1
     app.kubernetes.io/name: opentelemetry-collector
-    app.kubernetes.io/instance: otel-demo
+    app.kubernetes.io/instance: dexcarehealth-otel-demo
     app.kubernetes.io/version: 0.160.0
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: opentelemetry-collector
@@ -623,7 +623,7 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: opentelemetry-collector
-      app.kubernetes.io/instance: otel-demo
+      app.kubernetes.io/instance: dexcarehealth-otel-demo
       component: agent-collector
   updateStrategy:
     type: RollingUpdate
@@ -633,7 +633,7 @@ spec:
         checksum/config: 5ee882f405aaddb853a14aebb28a0f6ba7765fce104dc9e72685b963fff1d853
       labels:
         app.kubernetes.io/name: opentelemetry-collector
-        app.kubernetes.io/instance: otel-demo
+        app.kubernetes.io/instance: dexcarehealth-otel-demo
         component: agent-collector
     spec:
       serviceAccountName: otel-collector
@@ -651,30 +651,24 @@ spec:
         - name: jaeger-compact
           containerPort: 6831
           protocol: UDP
-          hostPort: 6831
         - name: jaeger-grpc
           containerPort: 14250
           protocol: TCP
-          hostPort: 14250
         - name: jaeger-thrift
           containerPort: 14268
           protocol: TCP
-          hostPort: 14268
         - name: metrics
           containerPort: 8888
           protocol: TCP
         - name: otlp
           containerPort: 4317
           protocol: TCP
-          hostPort: 4317
         - name: otlp-http
           containerPort: 4318
           protocol: TCP
-          hostPort: 4318
         - name: zipkin
           containerPort: 9411
           protocol: TCP
-          hostPort: 9411
         env:
         - name: MY_POD_IP
           valueFrom:

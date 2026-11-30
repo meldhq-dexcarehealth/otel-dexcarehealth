@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = json.loads((ROOT / 'deploy/upstream.json').read_text())
-PULL = 'localhost:30502/storefront'   # how the cluster's nodes reach the team registry
+PULL = 'localhost:30503/storefront'   # how the cluster's nodes reach the team registry
 # The services production runs that are built from this repository, and their Dockerfiles.
 SERVICES = {name: f'src/{name}/Dockerfile' for name in (
     'ad', 'checkout', 'currency', 'email', 'flagd-ui', 'frontend', 'frontend-proxy', 'image-provider', 'kafka',

@@ -1,4 +1,4 @@
-# Every merge to main that changes a service's code or deploy/ goes to production (otel-demo). Only the images main
+# Every merge to main that changes a service's code or deploy/ goes to production (dexcarehealth-otel-demo). Only the images main
 # needs that the team registry does not have yet are built (on GitHub, so the cluster's machine is spared); the runner
 # inside the cluster pushes them and applies deploy/storefront.yaml with this revision's images.
 name: Deploy to production
@@ -12,10 +12,10 @@ concurrency: {group: deploy-production, cancel-in-progress: false}
 permissions: {contents: read, deployments: write}
 env:
   GH_TOKEN: ${{ github.token }}
-  REGISTRY: registry.otel-ops:5000
+  REGISTRY: registry.dexcarehealth-otel-ops:5000
 jobs:
   plan:
-    runs-on: otel
+    runs-on: otel-dexcarehealth
     timeout-minutes: 10
     outputs:
       missing: ${{ steps.plan.outputs.missing }}
@@ -56,7 +56,7 @@ jobs:
   deploy:
     needs: [plan, build]
     if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
-    runs-on: otel
+    runs-on: otel-dexcarehealth
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +77,7 @@ jobs:
       - name: Record the deployment
         id: record
         run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/deployments" -f ref="$GITHUB_SHA" -f environment=otel-demo -F auto_merge=false -F production_environment=true -F 'required_contexts[]' -f description='Merge to main' --jq .id)
+          id=$(gh api "repos/$GITHUB_REPOSITORY/deployments" -f ref="$GITHUB_SHA" -f environment=dexcarehealth-otel-demo -F auto_merge=false -F production_environment=true -F 'required_contexts[]' -f description='Merge to main' --jq .id)
           echo "id=$id" >> "$GITHUB_OUTPUT"
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
       - name: Deploy

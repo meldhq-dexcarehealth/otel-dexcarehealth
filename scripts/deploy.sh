@@ -2,7 +2,7 @@
 # deploy.sh REVISION: apply what REVISION runs to production and wait for every rollout. Runs on the team's runner
 # inside the cluster, as team-operator.
 set -euo pipefail
-revision=$1 namespace=otel-demo
+revision=$1 namespace=dexcarehealth-otel-demo
 python3 scripts/storefront.py render "$revision" > /tmp/storefront.yaml
 kubectl -n "$namespace" apply -f /tmp/storefront.yaml
 # Five minutes for everything to roll out (the machine is small and some services start slowly); what did not is named.
