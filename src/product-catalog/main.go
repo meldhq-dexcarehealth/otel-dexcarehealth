@@ -321,6 +321,7 @@ func getRelatedProductsFromDB(ctx context.Context, product *pb.Product, limit in
 	if err != nil {
 		return nil, fmt.Errorf("failed to query related products: %w", err)
 	}
+	defer rows.Close()
 
 	var related []*pb.Product
 	for rows.Next() {
