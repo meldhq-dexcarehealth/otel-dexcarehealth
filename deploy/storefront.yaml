@@ -885,10 +885,10 @@ spec:
         resources:
           limits:
             cpu: 100m
-            memory: 100Mi
+            memory: 256Mi
           requests:
             cpu: 20m
-            memory: 48Mi
+            memory: 128Mi
         volumeMounts:
         - name: postgresql-init
           mountPath: /docker-entrypoint-initdb.d
