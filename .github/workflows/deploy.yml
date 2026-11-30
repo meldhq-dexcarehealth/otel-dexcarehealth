@@ -51,7 +51,7 @@ jobs:
           outputs: type=docker,dest=/tmp/${{ matrix.service }}.tar
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: {name: "image-${{ matrix.service }}", path: "/tmp/${{ matrix.service }}.tar", retention-days: 1, compression-level: 1}
   deploy:
     needs: [plan, build]
