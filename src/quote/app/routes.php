@@ -12,7 +12,26 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
 use Slim\App;
 
-function calculateQuote($jsonObject): float
+/**
+ * The number of items to quote for, or null when the request does not carry a usable one.
+ * A positive whole number is accepted, sent as a JSON number or as a numeric string.
+ */
+function numberOfItems($jsonObject): ?int
+{
+    if (!is_array($jsonObject) || !array_key_exists('numberOfItems', $jsonObject)) {
+        return null;
+    }
+    $value = $jsonObject['numberOfItems'];
+    if (!is_int($value) && !is_string($value)) {
+        return null;
+    }
+    if (preg_match('/^[1-9]$/', (string) $value) !== 1) {
+        return null;
+    }
+    return (int) $value;
+}
+
+function calculateQuote(int $numberOfItems): float
 {
     $quote = 0.0;
     $childSpan = Globals::tracerProvider()->getTracer('manual-instrumentation')
@@ -22,10 +41,6 @@ function calculateQuote($jsonObject): float
     $childSpan->addEvent('Calculating quote');
 
     try {
-        if (!array_key_exists('numberOfItems', $jsonObject)) {
-            throw new \InvalidArgumentException('numberOfItems not provided');
-        }
-        $numberOfItems = intval($jsonObject['numberOfItems']);
         $costPerItem = 8.99;
         $quote = round($costPerItem * $numberOfItems, 2);
 
@@ -53,9 +68,23 @@ return function (App $app) {
         $span = Span::getCurrent();
         $span->addEvent('Received get quote request, processing it');
 
-        $jsonObject = $request->getParsedBody();
+        $numberOfItems = numberOfItems($request->getParsedBody());
+        if ($numberOfItems === null) {
+            // A request we cannot price used to be quoted as 0.00, which is free shipping. Say so instead.
+            $span->addEvent('Rejected get quote request: numberOfItems is missing or not a positive whole number');
+            $logger->warning('Rejected quote request', [
+                'reason' => 'numberOfItems is missing or not a positive whole number',
+            ]);
+            $response->getBody()->write(json_encode([
+                'error' => 'numberOfItems must be a positive whole number',
+            ]));
 
-        $data = calculateQuote($jsonObject);
+            return $response
+                ->withStatus(400)
+                ->withHeader('Content-Type', 'application/json');
+        }
+
+        $data = calculateQuote($numberOfItems);
 
         $payload = json_encode($data);
         $response->getBody()->write($payload);
