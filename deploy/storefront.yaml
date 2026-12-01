@@ -1983,8 +1983,13 @@ metadata:
     app.kubernetes.io/part-of: opentelemetry-demo
     app.kubernetes.io/managed-by: Helm
 spec:
-  replicas: 1
+  replicas: 2
   revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       opentelemetry.io/name: product-catalog
@@ -2045,6 +2050,12 @@ spec:
           value: /otel-config.yml
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.version=3.1.0,service.criticality=high
+        readinessProbe:
+          grpc:
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          failureThreshold: 3
         resources:
           limits:
             cpu: 100m
@@ -2073,6 +2084,20 @@ spec:
           name: product-catalog-product-catalog-otel-config
       - name: tmp
         emptyDir: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: product-catalog
+  labels:
+    app.kubernetes.io/component: product-catalog
+    app.kubernetes.io/name: product-catalog
+    app.kubernetes.io/part-of: opentelemetry-demo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      opentelemetry.io/name: product-catalog
 ---
 apiVersion: apps/v1
 kind: Deployment
