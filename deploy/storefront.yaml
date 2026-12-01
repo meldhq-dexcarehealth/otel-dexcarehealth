@@ -727,7 +727,7 @@ spec:
             memory: 400Mi
           requests:
             cpu: 30m
-            memory: 280Mi
+            memory: 128Mi
         volumeMounts:
         - mountPath: /conf
           name: opentelemetry-collector-configmap
@@ -888,7 +888,7 @@ spec:
             memory: 256Mi
           requests:
             cpu: 20m
-            memory: 128Mi
+            memory: 80Mi
         volumeMounts:
         - name: postgresql-init
           mountPath: /docker-entrypoint-initdb.d
@@ -1868,7 +1868,7 @@ spec:
             memory: 256Mi
           requests:
             cpu: 30m
-            memory: 128Mi
+            memory: 100Mi
         volumeMounts: null
       volumes: null
 ---
@@ -2123,6 +2123,9 @@ spec:
         - until nc -z -v -w30 astronomy-db 5432; do echo waiting for astronomy-db; sleep 2; done;
         image: busybox:latest
         name: wait-for-astronomy-db
+        resources:
+          requests:
+            memory: 8Mi
       volumes:
       - name: product-catalog-otel-config
         configMap:
@@ -2377,6 +2380,9 @@ spec:
         - until nc -z -v -w30 flagd 8013; do echo waiting for flagd; sleep 2; done;
         image: busybox:latest
         name: wait-for-flagd
+        resources:
+          requests:
+            memory: 8Mi
       volumes:
       - name: tmp
         emptyDir: {}
