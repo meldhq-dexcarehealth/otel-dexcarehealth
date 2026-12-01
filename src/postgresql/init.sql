@@ -8,14 +8,14 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 \getenv app_password APP_DB_PASSWORD
 \getenv monitoring_password MONITORING_DB_PASSWORD
 
--- Owner role (no login). The app logs in as astronomy_user_v2, which inherits it
+-- Owner role (no login). The app logs in as astronomy_user_v3, which inherits it
 CREATE ROLE astronomy_user NOLOGIN;
 
 -- Create application database
 CREATE DATABASE astronomy_db OWNER astronomy_user;
 
 -- Create application login
-CREATE USER astronomy_user_v2 WITH PASSWORD :'app_password' IN ROLE astronomy_user;
+CREATE USER astronomy_user_v3 WITH PASSWORD :'app_password' IN ROLE astronomy_user;
 
 -- Create monitoring user with pg_monitor role (visibility on all databases and schemas)
 CREATE USER monitoring_user WITH PASSWORD :'monitoring_password';
