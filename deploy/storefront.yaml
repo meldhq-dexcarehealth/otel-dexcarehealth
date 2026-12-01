@@ -912,6 +912,11 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       opentelemetry.io/name: cart
@@ -963,6 +968,16 @@ spec:
           value: 'false'
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.version=3.1.0,service.criticality=high
+        readinessProbe:
+          grpc:
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          failureThreshold: 3
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 10
         resources:
           limits:
             cpu: 100m
@@ -995,6 +1010,11 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       opentelemetry.io/name: checkout
@@ -1060,6 +1080,16 @@ spec:
           value: 'true'
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.version=3.1.0,service.criticality=critical
+        readinessProbe:
+          grpc:
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          failureThreshold: 3
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 10
         resources:
           limits:
             cpu: 100m
@@ -1909,6 +1939,11 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       opentelemetry.io/name: payment
@@ -1956,6 +1991,16 @@ spec:
           value: grpc
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.version=3.1.0,service.criticality=critical
+        readinessProbe:
+          grpc:
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          failureThreshold: 3
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 10
         resources:
           limits:
             cpu: 100m
