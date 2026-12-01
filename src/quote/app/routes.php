@@ -25,7 +25,7 @@ function numberOfItems($jsonObject): ?int
     if (!is_int($value) && !is_string($value)) {
         return null;
     }
-    if (preg_match('/^[1-9]$/', (string) $value) !== 1) {
+    if (preg_match('/^[1-9][0-9]{0,8}$/', (string) $value) !== 1) {
         return null;
     }
     return (int) $value;
