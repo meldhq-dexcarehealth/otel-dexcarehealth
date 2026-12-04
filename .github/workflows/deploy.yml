@@ -63,7 +63,7 @@ jobs:
         with: {fetch-depth: 0}
       - run: rm -rf /tmp/images
       - if: needs.build.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with: {pattern: "image-*", path: /tmp/images, merge-multiple: true}
       - name: Push the new images
         if: needs.build.result == 'success'
